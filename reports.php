@@ -1,0 +1,12 @@
+<?php
+require_once __DIR__.'/config/database.php';require_once __DIR__.'/includes/functions.php';require_staff();$pageTitle='Reports';
+$from=$_GET['from']??date('Y-m-01');$to=$_GET['to']??date('Y-m-d');
+if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$from)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$to)){$from=date('Y-m-01');$to=date('Y-m-d');}
+$stmt=$pdo->prepare("SELECT COUNT(*) applications,COALESCE(SUM(fee),0) billed FROM applications WHERE DATE(created_at) BETWEEN ? AND ?");$stmt->execute([$from,$to]);$summary=$stmt->fetch();
+$stmt=$pdo->prepare("SELECT COUNT(*) transactions,COALESCE(SUM(amount),0) collected FROM payments WHERE DATE(paid_at) BETWEEN ? AND ?");$stmt->execute([$from,$to]);$collection=$stmt->fetch();
+$stmt=$pdo->prepare("SELECT s.service_name,COUNT(a.id) total,COALESCE(SUM(a.fee),0) billed FROM services s LEFT JOIN applications a ON a.service_id=s.id AND DATE(a.created_at) BETWEEN ? AND ? GROUP BY s.id ORDER BY total DESC");$stmt->execute([$from,$to]);$byService=$stmt->fetchAll();
+require 'includes/header.php';?>
+<section class="panel"><div class="panel-heading"><div><h3>Business summary</h3><p class="muted">Choose a date range to review activity.</p></div><form class="search-form"><label>From<input type="date" name="from" value="<?=e($from)?>"></label><label>To<input type="date" name="to" value="<?=e($to)?>"></label><button class="btn primary">Apply</button></form></div>
+<div class="stats-grid compact"><article class="stat-card"><span class="stat-label">Applications</span><strong><?=$summary['applications']?></strong></article><article class="stat-card"><span class="stat-label">Application fees</span><strong><?=money($summary['billed'])?></strong></article><article class="stat-card"><span class="stat-label">Transactions</span><strong><?=$collection['transactions']?></strong></article><article class="stat-card"><span class="stat-label">Money collected</span><strong><?=money($collection['collected'])?></strong></article></div>
+<div class="panel-heading"><h3>Service-wise applications</h3><button class="btn light" onclick="window.print()">Print report</button></div><div class="table-wrap"><table><thead><tr><th>Service</th><th>Applications</th><th>Fees billed</th></tr></thead><tbody><?php foreach($byService as $r):?><tr><td><?=e($r['service_name'])?></td><td><?=$r['total']?></td><td><?=money($r['billed'])?></td></tr><?php endforeach;?></tbody></table></div></section>
+<?php require 'includes/footer.php';?>
